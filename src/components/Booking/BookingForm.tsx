@@ -84,11 +84,16 @@ export function BookingForm({ room, onClose }: BookingFormProps) {
       });
 
       if (data.createBooking.paymentUrl) {
-        window.open(data.createBooking.paymentUrl, '_blank');
+        // Redirect to payment page
+        window.location.href = data.createBooking.paymentUrl;
         onClose();
+      } else {
+        // If no payment URL, redirect to booking details
+        window.location.href = `/bookings/${data.createBooking.id}?status=pending`;
       }
-    } catch (err: any) {
-      setError(err.message || 'Failed to create booking');
+    } catch (err: unknown) {
+      const errorMessage = err instanceof Error ? err.message : 'Failed to create booking';
+      setError(errorMessage);
     } finally {
       setLoading(false);
     }

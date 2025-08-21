@@ -1,7 +1,6 @@
-import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { Hotel, User, LogOut, Calendar } from 'lucide-react';
+import { Hotel, User, LogOut, Calendar, Settings } from 'lucide-react';
 
 export function Header() {
   const { user, logout } = useAuth();
@@ -35,6 +34,15 @@ export function Header() {
               >
                 <Calendar className="h-4 w-4" />
                 <span>My Bookings</span>
+              </Link>
+            )}
+            {user && user.role === 'ADMIN' && (
+              <Link 
+                to="/admin" 
+                className="text-gray-700 hover:text-blue-600 font-medium transition-colors flex items-center space-x-1"
+              >
+                <Settings className="h-4 w-4" />
+                <span>Admin Panel</span>
               </Link>
             )}
           </nav>
