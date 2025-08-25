@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, gql } from '@apollo/client';
 import { useAuth } from '../../context/AuthContext';
-import { Plus, Hotel, Bed, Edit, Trash2, Save, X } from 'lucide-react';
+import { Plus, Hotel, Bed, Edit, Trash2, Save, X, Check } from 'lucide-react';
+import { ImageUpload } from './ImageUpload';
 
 const HOTELS_QUERY = gql`
   query Hotels {
@@ -75,15 +76,110 @@ const CREATE_ROOM_MUTATION = gql`
   }
 `;
 
+const UPDATE_HOTEL_MUTATION = gql`
+  mutation UpdateHotel(
+    $id: ID!
+    $name: String
+    $description: String
+    $address: String
+    $city: String
+    $country: String
+    $imageUrl: String
+  ) {
+    updateHotel(
+      id: $id
+      name: $name
+      description: $description
+      address: $address
+      city: $city
+      country: $country
+      imageUrl: $imageUrl
+    ) {
+      id
+      name
+    }
+  }
+`;
+
+const DELETE_HOTEL_MUTATION = gql`
+  mutation DeleteHotel($id: ID!) {
+    deleteHotel(id: $id)
+  }
+`;
+
+const UPDATE_ROOM_MUTATION = gql`
+  mutation UpdateRoom(
+    $id: ID!
+    $name: String
+    $description: String
+    $type: String
+    $price: Float
+    $capacity: Int
+    $imageUrl: String
+    $amenities: [String!]
+  ) {
+    updateRoom(
+      id: $id
+      name: $name
+      description: $description
+      type: $type
+      price: $price
+      capacity: $capacity
+      imageUrl: $imageUrl
+      amenities: $amenities
+    ) {
+      id
+      name
+    }
+  }
+`;
+
+// const DELETE_ROOM_MUTATION = gql`
+//   mutation DeleteRoom($id: ID!) {
+//     deleteRoom(id: $id)
+//   }
+// `;
+
 export function AdminPanel() {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<'hotels' | 'rooms'>('hotels');
   const [showHotelForm, setShowHotelForm] = useState(false);
   const [showRoomForm, setShowRoomForm] = useState(false);
 
+  type Hotel = {
+    id: string;
+    name: string;
+    description: string;
+    address: string;
+    city: string;
+    country: string;
+    imageUrl: string;
+    rooms: Room[];
+  } | null;
+
+  type Room = {
+    id: string;
+    hotelId: string;
+    name: string;
+    description: string;
+    type: string;
+    price: number;
+    capacity: number;
+    imageUrl: string;
+    amenities: string[];
+    hotel: Hotel;
+  } | null;
+
+  const [editingHotel, setEditingHotel] = useState<Hotel>(null);
+  const [editingRoom, setEditingRoom] = useState<Room>(null);
+
   const { data, loading, refetch } = useQuery(HOTELS_QUERY);
   const [createHotel] = useMutation(CREATE_HOTEL_MUTATION);
   const [createRoom] = useMutation(CREATE_ROOM_MUTATION);
+  const [updateHotel] = useMutation(UPDATE_HOTEL_MUTATION);
+  const [deleteHotel] = useMutation(DELETE_HOTEL_MUTATION);
+  const [updateRoom] = useMutation(UPDATE_ROOM_MUTATION);
+  // const [deleteRoom] = useMutation(DELETE_ROOM_MUTATION);
 
   const [hotelForm, setHotelForm] = useState({
     name: '',
@@ -105,6 +201,34 @@ export function AdminPanel() {
     amenities: ''
   });
 
+  const resetHotelForm = () => {
+    setHotelForm({
+      name: '',
+      description: '',
+      address: '',
+      city: '',
+      country: '',
+      imageUrl: ''
+    });
+    setEditingHotel(null);
+    setShowHotelForm(false);
+  };
+
+  const resetRoomForm = () => {
+    setRoomForm({
+      hotelId: '',
+      name: '',
+      description: '',
+      type: '',
+      price: '',
+      capacity: '',
+      imageUrl: '',
+      amenities: ''
+    });
+    setEditingRoom(null);
+    setShowRoomForm(false);
+  };
+
   if (!user || user.role !== 'ADMIN') {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
@@ -119,57 +243,134 @@ export function AdminPanel() {
   const handleHotelSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await createHotel({
-        variables: {
-          ...hotelForm,
-          imageUrl: hotelForm.imageUrl || null
-        }
-      });
-      setHotelForm({
-        name: '',
-        description: '',
-        address: '',
-        city: '',
-        country: '',
-        imageUrl: ''
-      });
-      setShowHotelForm(false);
+      if (editingHotel) {
+        await updateHotel({
+          variables: {
+            id: editingHotel.id,
+            ...hotelForm,
+            imageUrl: hotelForm.imageUrl || null
+          }
+        });
+      } else {
+        await createHotel({
+          variables: {
+            ...hotelForm,
+            imageUrl: hotelForm.imageUrl || null
+          }
+        });
+      }
+      resetHotelForm();
       refetch();
     } catch (error: unknown) {
-      const errorMessage = error instanceof Error ? error.message : 'Error creating hotel';
-      alert(errorMessage);
+      if (error instanceof Error) {
+        alert(`Error ${editingHotel ? 'updating' : 'creating'} hotel: ` + error.message);
+      } else {
+        alert('An unknown error occurred');
+      }
     }
   };
 
   const handleRoomSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await createRoom({
-        variables: {
-          ...roomForm,
-          price: parseFloat(roomForm.price),
-          capacity: parseInt(roomForm.capacity),
-          amenities: roomForm.amenities.split(',').map(a => a.trim()).filter(a => a),
-          imageUrl: roomForm.imageUrl || null
-        }
-      });
-      setRoomForm({
-        hotelId: '',
-        name: '',
-        description: '',
-        type: '',
-        price: '',
-        capacity: '',
-        imageUrl: '',
-        amenities: ''
-      });
-      setShowRoomForm(false);
+      if (editingRoom) {
+        await updateRoom({
+          variables: {
+            id: editingRoom.id,
+            name: roomForm.name,
+            description: roomForm.description,
+            type: roomForm.type,
+            price: parseFloat(roomForm.price),
+            capacity: parseInt(roomForm.capacity),
+            amenities: roomForm.amenities.split(',').map(a => a.trim()).filter(a => a),
+            imageUrl: roomForm.imageUrl || null
+          }
+        });
+      } else {
+        await createRoom({
+          variables: {
+            ...roomForm,
+            price: parseFloat(roomForm.price),
+            capacity: parseInt(roomForm.capacity),
+            amenities: roomForm.amenities.split(',').map(a => a.trim()).filter(a => a),
+            imageUrl: roomForm.imageUrl || null
+          }
+        });
+      }
+      resetRoomForm();
       refetch();
     } catch (error: unknown) {
-      const errorMessage = error instanceof Error ? error.message : 'Error creating room';
-      alert(errorMessage);
+      if (error instanceof Error) {
+        alert(`Error ${editingRoom ? 'updating' : 'creating'} room: ` + error.message);
+      } else {
+        alert('An unknown error occurred');
+      }
     }
   };
+
+  const handleEditHotel = (hotel: Hotel | null) => {
+    if (!hotel) return;
+    setHotelForm({
+      name: hotel.name,
+      description: hotel.description,
+      address: hotel.address,
+      city: hotel.city,
+      country: hotel.country,
+      imageUrl: hotel.imageUrl || ''
+    });
+    setEditingHotel(hotel);
+    setShowHotelForm(true);
+  };
+
+  const handleDeleteHotel = async (hotelId: string) => {
+    if (!confirm('Are you sure you want to delete this hotel? This will also delete all rooms.')) {
+      return;
+    }
+
+    try {
+      await deleteHotel({ variables: { id: hotelId } });
+      refetch();
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        alert('Error deleting hotel: ' + error.message);
+      } else {
+        alert('An unknown error occurred');
+      }
+    }
+  };
+
+  // const handleEditRoom = (room: Room | null) => {
+  //   if (!room) return;
+  //   setRoomForm({
+  //     hotelId: room.hotel?.id || '',
+  //     name: room.name,
+  //     description: room.description,
+  //     type: room.type,
+  //     price: room.price.toString(),
+  //     capacity: room.capacity.toString(),
+  //     imageUrl: room.imageUrl || '',
+  //     amenities: room.amenities?.join(', ') || ''
+  //   });
+  //   setEditingRoom(room);
+  //   setShowRoomForm(true);
+  // };
+
+  // const handleDeleteRoom = async (roomId: string) => {
+  //   if (!confirm('Are you sure you want to delete this room?')) {
+  //     return;
+  //   }
+
+  //   try {
+  //     await deleteRoom({ variables: { id: roomId } });
+  //     refetch();
+  //   } catch (error: unknown) {
+  //     if (error instanceof Error) {
+  //       alert('Error deleting room: ' + error.message);
+  //     } else {
+  //       alert('An unknown error occurred');
+  //     }
+  //   }
+  // };
 
   if (loading) {
     return (
@@ -234,9 +435,11 @@ export function AdminPanel() {
                 {showHotelForm && (
                   <div className="bg-gray-50 rounded-lg p-6 mb-6">
                     <div className="flex justify-between items-center mb-4">
-                      <h3 className="text-lg font-semibold">Add New Hotel</h3>
+                      <h3 className="text-lg font-semibold">
+                        {editingHotel ? 'Edit Hotel' : 'Add New Hotel'}
+                      </h3>
                       <button
-                        onClick={() => setShowHotelForm(false)}
+                        onClick={resetHotelForm}
                         className="text-gray-500 hover:text-gray-700"
                       >
                         <X className="h-5 w-5" />
@@ -275,12 +478,10 @@ export function AdminPanel() {
                         className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                         required
                       />
-                      <input
-                        type="url"
-                        placeholder="Image URL (optional)"
-                        value={hotelForm.imageUrl}
-                        onChange={(e) => setHotelForm({ ...hotelForm, imageUrl: e.target.value })}
-                        className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent md:col-span-2"
+                      <ImageUpload
+                        currentImage={hotelForm.imageUrl}
+                        onImageChange={(imageUrl) => setHotelForm({ ...hotelForm, imageUrl })}
+                        className="md:col-span-2"
                       />
                       <textarea
                         placeholder="Description"
@@ -291,17 +492,18 @@ export function AdminPanel() {
                       />
                       <button
                         type="submit"
-                        className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center space-x-2 md:col-span-2"
+                        className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors flex items-center space-x-2 md:col-span-2"
                       >
-                        <Save className="h-4 w-4" />
-                        <span>Save Hotel</span>
+                        {editingHotel ? <Check className="h-4 w-4" /> : <Save className="h-4 w-4" />}
+                        <span>{editingHotel ? 'Update Hotel' : 'Save Hotel'}</span>
                       </button>
                     </form>
                   </div>
                 )}
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {data?.hotels?.map((hotel: { id: string; name: string; imageUrl: string; city: string; country: string; description: string; rooms: { id: string; name: string }[] }) => (
+                  {data?.hotels?.map((hotel: Hotel | null) => (
+                    hotel && (
                     <div key={hotel.id} className="bg-white border border-gray-200 rounded-lg p-4">
                       <img
                         src={hotel.imageUrl || 'https://images.pexels.com/photos/258154/pexels-photo-258154.jpeg?auto=compress&cs=tinysrgb&w=400'}
@@ -314,15 +516,22 @@ export function AdminPanel() {
                       <div className="flex justify-between items-center">
                         <span className="text-sm text-blue-600">{hotel.rooms?.length || 0} rooms</span>
                         <div className="flex space-x-2">
-                          <button className="text-blue-600 hover:text-blue-800">
+                          <button 
+                            onClick={() => handleEditHotel(hotel)}
+                            className="text-blue-600 hover:text-blue-800"
+                          >
                             <Edit className="h-4 w-4" />
                           </button>
-                          <button className="text-red-600 hover:text-red-800">
+                          <button 
+                            onClick={() => handleDeleteHotel(hotel.id)}
+                            className="text-red-600 hover:text-red-800"
+                          >
                             <Trash2 className="h-4 w-4" />
                           </button>
                         </div>
                       </div>
                     </div>
+                    )
                   ))}
                 </div>
               </div>
@@ -344,9 +553,11 @@ export function AdminPanel() {
                 {showRoomForm && (
                   <div className="bg-gray-50 rounded-lg p-6 mb-6">
                     <div className="flex justify-between items-center mb-4">
-                      <h3 className="text-lg font-semibold">Add New Room</h3>
+                      <h3 className="text-lg font-semibold">
+                        {editingRoom ? 'Edit Room' : 'Add New Room'}
+                      </h3>
                       <button
-                        onClick={() => setShowRoomForm(false)}
+                        onClick={resetRoomForm}
                         className="text-gray-500 hover:text-gray-700"
                       >
                         <X className="h-5 w-5" />
@@ -360,8 +571,10 @@ export function AdminPanel() {
                         required
                       >
                         <option value="">Select Hotel</option>
-                        {data?.hotels?.map((hotel: { id: string; name: string }) => (
-                          <option key={hotel.id} value={hotel.id}>{hotel.name}</option>
+                        {data?.hotels?.map((hotel: Hotel | null) => (
+                          hotel && (
+                            <option key={hotel.id} value={hotel.id}>{hotel.name}</option>
+                          )
                         ))}
                       </select>
                       <input
@@ -400,12 +613,9 @@ export function AdminPanel() {
                         className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                         required
                       />
-                      <input
-                        type="url"
-                        placeholder="Image URL (optional)"
-                        value={roomForm.imageUrl}
-                        onChange={(e) => setRoomForm({ ...roomForm, imageUrl: e.target.value })}
-                        className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      <ImageUpload
+                        currentImage={roomForm.imageUrl}
+                        onImageChange={(imageUrl) => setRoomForm({ ...roomForm, imageUrl })}
                       />
                       <input
                         type="text"
@@ -423,72 +633,44 @@ export function AdminPanel() {
                       />
                       <button
                         type="submit"
-                        className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center space-x-2 md:col-span-2"
+                        className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors flex items-center space-x-2 md:col-span-2"
                       >
-                        <Save className="h-4 w-4" />
-                        <span>Save Room</span>
+                        {editingRoom ? <Check className="h-4 w-4" /> : <Save className="h-4 w-4" />}
+                        <span>{editingRoom ? 'Update Room' : 'Save Room'}</span>
                       </button>
                     </form>
                   </div>
                 )}
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {data?.hotels?.flatMap(
-                    (
-                      hotel: {
-                        id: string;
-                        name: string;
-                        imageUrl: string;
-                        city: string;
-                        country: string;
-                        description: string;
-                        rooms: {
-                          id: string;
-                          name: string;
-                          imageUrl?: string;
-                          type?: string;
-                          price?: number;
-                        }[];
-                      }
-                    ) =>
-                      (hotel.rooms || []).map(
-                        (
-                          room: {
-                            id: string;
-                            name: string;
-                            imageUrl?: string;
-                            type?: string;
-                            price?: number;
-                          }
-                        ) => (
-                          <div key={room.id} className="bg-white border border-gray-200 rounded-lg p-4">
-                            <img
-                              src={
-                                room.imageUrl ||
-                                "https://images.pexels.com/photos/164595/pexels-photo-164595.jpeg?auto=compress&cs=tinysrgb&w=400"
-                              }
-                              alt={room.name}
-                              className="w-full h-32 object-cover rounded-lg mb-3"
-                            />
-                            <h3 className="font-semibold text-gray-900 mb-1">{room.name}</h3>
-                            <p className="text-sm text-gray-600 mb-1">{hotel.name}</p>
-                            <p className="text-sm text-blue-600 mb-2 capitalize">{room.type || "Unknown"}</p>
-                            <div className="flex justify-between items-center">
-                              <span className="text-lg font-bold text-green-600">
-                                IDR {room.price !== undefined ? room.price.toLocaleString() : "N/A"}
-                              </span>
-                              <div className="flex space-x-2">
-                                <button className="text-blue-600 hover:text-blue-800">
-                                  <Edit className="h-4 w-4" />
-                                </button>
-                                <button className="text-red-600 hover:text-red-800">
-                                  <Trash2 className="h-4 w-4" />
-                                </button>
-                              </div>
-                            </div>
+                    {data?.hotels?.flatMap((hotel: Hotel | null) => 
+                    hotel?.rooms?.map((room: Room | null) => (
+                      room && (
+                      <div key={room.id} className="bg-white border border-gray-200 rounded-lg p-4">
+                        <img
+                          src={room.imageUrl || 'https://images.pexels.com/photos/164595/pexels-photo-164595.jpeg?auto=compress&cs=tinysrgb&w=400'}
+                          alt={room.name}
+                          className="w-full h-32 object-cover rounded-lg mb-3"
+                        />
+                        <h3 className="font-semibold text-gray-900 mb-1">{room.name}</h3>
+                        <p className="text-sm text-gray-600 mb-1">{hotel.name}</p>
+                        <p className="text-sm text-blue-600 mb-2 capitalize">{room.type}</p>
+                        <div className="flex justify-between items-center">
+                          <span className="text-lg font-bold text-green-600">
+                            IDR {room.price.toLocaleString()}
+                          </span>
+                          <div className="flex space-x-2">
+                            <button className="text-blue-600 hover:text-blue-800">
+                              <Edit className="h-4 w-4" />
+                            </button>
+                            <button className="text-red-600 hover:text-red-800">
+                              <Trash2 className="h-4 w-4" />
+                            </button>
                           </div>
-                        )
+                        </div>
+                      </div>
                       )
+                    )) || []
                   )}
                 </div>
               </div>
